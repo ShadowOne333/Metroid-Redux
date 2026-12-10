@@ -63,6 +63,7 @@ incbin "rom/Metroid.nes":$1C010..$20010
 incsrc "code/gameplay/mother.asm"
 incsrc "code/gameplay/saving.asm"	; Missing Automap
 incsrc "code/gameplay/misc.asm"
+incsrc "code/gameplay/morph_ball_anim.asm"
 incsrc "code/gameplay/HideEnemiesInDoors.asm"
 
 ;----------------------------------------

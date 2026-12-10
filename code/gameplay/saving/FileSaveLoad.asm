@@ -1252,9 +1252,10 @@ TitleInitHook:
 	jmp ScreenOn
 
 TitleMusicLoopHook:
-; The title song lasts about 5330 frames, then the music engine goes quiet. Restart it right when it ends,
-; so it loops forever (until a game starts), on the title, the Mission Briefing and the file select.
-TitleMusicLength = 5330
+; The title song plays for ~5330 frames and then slowly fades out its last note (the engine counts it down
+; once every 112 frames), finishing at ~8913 frames. Restart it once the fade is over, so it loops forever
+; (until a game starts) on the title, the Mission Briefing and the file select, without cutting the ending.
+TitleMusicLength = 8913
 	jsr $C1BC			; Displaced code (RemoveIntroSprites)
 	inc SaveFiles.MusicTimer
 	bne +
