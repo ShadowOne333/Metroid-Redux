@@ -129,6 +129,8 @@ struct SaveFiles $7500
 	.CursorX:	skip 1	; Actual cursor position
 	.CursorY:	skip 1
 	.DeleteMode:	skip 1	; 0 = no, 1 = yes
+	.TitleMode:	skip 1	; 0 = idle title screen (Mission Briefing), 1 = Start was pressed (File Select)
+	.MusicTimer:	skip 2	; Frames since the title music was (re)started
 
 endstruct
 
@@ -165,6 +167,8 @@ Adiv8			= $C2C0	; Divide by 8
 Amul32			= $C2C4	; Multiply by 32
 Amul16			= $C2C5	; Multiply by 16
 ScreenOn		= $C447
+ScreenOff		= $C439	; Turn off rendering (waits for an NMI)
+NmiOff			= $C47D	; Disable VBlank interrupts
 NmiOn			= $C487	; Turn on VBlank interrupts
 ROMSwitch		= $C4EF
 SamusRun		= $CCC2

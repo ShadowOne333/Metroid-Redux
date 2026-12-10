@@ -90,16 +90,16 @@ compile-asm: patch
 create-bps: compile-asm
 	@echo "Creating $(FILE_BASE).bps patch..."
 	@$(FLIPS) -c -b "$(CLEAN_ROM)" "$(PATCHED_ROM)" "$(PATCHES_FOLDER)/$(FILE_BASE).bps"
-	@echo "Creating $(FILE_BASE).ips patch..."
-	@$(FLIPS) -c -i "$(CLEAN_ROM)" "$(PATCHED_ROM)" "$(PATCHES_FOLDER)/$(FILE_BASE).ips"
+#	@echo "Creating $(FILE_BASE).ips patch..."
+#	@$(FLIPS) -c -i "$(CLEAN_ROM)" "$(PATCHED_ROM)" "$(PATCHES_FOLDER)/$(FILE_BASE).ips"
 
 #-------------------------------------------------------------
 # Finalize: Rename and clean up
 finalize: create-bps
 	@cp "$(PATCHES_FOLDER)/$(FILE_BASE).bps" "$(PATCHES_FOLDER)/Metroid Redux.bps"
 	@rm "$(PATCHES_FOLDER)/$(FILE_BASE).bps"
-	@cp "$(PATCHES_FOLDER)/$(FILE_BASE).ips" "$(PATCHES_FOLDER)/Metroid Redux.ips"
-	@rm "$(PATCHES_FOLDER)/$(FILE_BASE).ips"
+#	@cp "$(PATCHES_FOLDER)/$(FILE_BASE).ips" "$(PATCHES_FOLDER)/Metroid Redux.ips"
+#	@rm "$(PATCHES_FOLDER)/$(FILE_BASE).ips"
 
 #-------------------------------------------------------------
 # Clean target

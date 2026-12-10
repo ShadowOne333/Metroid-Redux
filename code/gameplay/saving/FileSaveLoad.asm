@@ -11,6 +11,7 @@ FileIndexList:
 
 InitFileDisplay:
 ; Verifies files are valid, then draws the file menu.
+; (Now called from DrawFileMenu when the player presses Start, not at boot)
 ; Verify files
 	ldy #$00
 	jsr VerifyFile
@@ -35,8 +36,8 @@ InitFileDisplay:
 	sty SaveFiles.CursorDisplayX	; CursorDisplayX/Y are set to FF (lower-right
 	sty SaveFiles.CursorDisplayY	; corner). This causes the cursor to zip into place when the menu is shown.
 
-        ;return from hijack
-	jmp ScreenOn		
+	; Called from DrawFileMenu (screen is off, NMI is off). The caller turns them back on.
+	rts
 
 VerifyFile:
 ; Verifies a single file, sets it to empty if the file is not valid.
@@ -94,15 +95,16 @@ GetFileXor:	; $BE35
 	rts
 
 InitializeStats_InitHealth:	; $BE42
-; Extends InitializeStats to set initial health value to 30
+; Extends InitializeStats to set initial health value to 99
 ; (This used to be done in SamusInit which is called by GoMainRoutine)
-	lda #$03
+	lda #$09		; New games start with 99 energy (matches CheckMinHealth's respawn value)
 	sta HealthHigh
-	lda #$00
+	lda #$99
 	sta HealthLow
 
 	; displaced code:
         ;LDA #$00			        ;A already 0
+	lda #$00		; A is $99 now (99 energy), the displaced code expects 0
 	sta SamusStat00	; $6876
 	rts
 
@@ -165,6 +167,11 @@ RenderFile:
 	jmp RenderEmptyFile	; Jump to new code
 
 RenderUsedFile:
+; BUGFIX (from Saving-New): the PPU string terminator must exist even if the loop below never runs
+; (a player with every item never enters the blanking code, leaving this byte uninitialized)
+	lda #$00
+	sta SmallStringRam+4
+
 ; Start by drawing all possible equipment, then blank out equipment player doesn't have
 	ldx FileItemStrings,y
 	lda FileItemStrings+1,y
@@ -315,12 +322,15 @@ AddDecimalToPpuString:	; $AA62
 		lda #$FF	; Don't show digit if 0
 +	sta SmallStringRam,x
 
-	lda $01		; 10 place
-	bne +		; Show if not zero
-		tay		; Show if zero but 100s place is non-zero
-	bne +
-		lda #$FF	; Don't show digit 
-+	sta SmallStringRam+1,x
+	; BUGFIX (from Saving-New): the 10s digit must be shown if EITHER the 100s or 10s digit is non-zero.
+	; (The old check never saw the 100s digit, so e.g. 105 was drawn as "1 5")
+	lda $02
+	ora $01
+	beq +		; Both zero: blank
+		lda $01		; Otherwise show the 10s digit (0-9, always positive)
+		bpl ++
++		lda #$FF	; Don't show digit
+++	sta SmallStringRam+1,x
 
 	lda $00		; 1 place (always show, even if 0)
 	sta SmallStringRam+2,x
@@ -601,7 +611,7 @@ EndUpDown:
 	beq ShowCursor
 		dec MenuSelection	; Continue?
 		bpl +
-			jmp InitializeGame	; Continue. (Not sure whether I should jmp or jsr, but either one seams to leave stack balanced)
+			jmp ContinueFromGameOver	; Continue. (Not sure whether I should jmp or jsr, but either one seams to leave stack balanced)
 		+
 		dec MenuSelection	; Save or Quit:
 		bpl +			; Don't save if player selected quit
@@ -814,7 +824,7 @@ ChooseStartContinue:
 	EraseFile:
 		lda #$00
 		sta SaveFiles.File_InUse,x
-		jmp Reset
+		jmp EraseDone		; (used to soft reset)
 	+
 
 	jsr CheckMenuUpDown
@@ -827,14 +837,27 @@ endChooseStartContinue:
 
 
 %org($80F6,0)	; 0x00106
-; Jump to our routine that draws the file screen before turning the screen on
-	jmp InitFileDisplay	; BDD0
+; The file screen is no longer drawn at boot (the Mission Briefing lives in name table 1 now).
+; Instead, reset the "Start was pressed" flag every time the title screen is (re)initialized,
+; then turn the screen on like the original code did.
+	jmp TitleInitHook
 
 
 %org($815B,0)	; 0x0016B
-; Loop back to the delay then flash "METROID" routine instead of proceeding to crosshair animation
-	jmp ResetTitleAnimation
-	nop	; NOP leftover byte from previous BNE
+; RESTORED ORIGINAL: when the METROID sparkle finishes, move on (fade out title -> crosshair -> Mission Briefing)
+	db $E6,$1F,$D0,$03	; inc TitleRoutine : bne $8162
+
+
+%org($82DC,0)	; 0x082EC
+; Title replay routine (runs after the Mission Briefing fades out). The original restarted the title music
+; every 3rd cycle (lda $D8 : bne : lda #$10 : sta $0684), which no longer lines up with the length of the
+; song now that the intro delays are shorter. Music looping is handled by TitleMusicLoopHook instead.
+	rts
+
+
+%org($8022,0)	; 0x00032
+; Runs every frame while the title/file select is active (the vanilla JSR RemoveIntroSprites lives here)
+	jsr TitleMusicLoopHook
 
 
 %org($8000,0)	; 0x00010
@@ -848,19 +871,31 @@ endChooseStartContinue:
 
 %org($801C,0)	; 0x00678
 ; When start is pressed, begin the crosshair animation, which will then move on to file menu
-	lda #$07
-	sta TitleRoutine
-	nop #2
+; (StartPressedHook sets TitleMode = 1 and TitleRoutine = 7)
+	jsr StartPressedHook
+	nop #3
 notTitle:
 
 
-%org($8257,0)	; 0x00267
-; Instead of fading out the story (now the file menu) after a delay, we want to go to file selection mode
+%org($8253,0)	; 0x00263
+; End of MessageFadeIn. The Mission Briefing (idle) and the File Select (Start pressed) share this routine,
+; so the end of the fade-in decides what happens next (see FadeInDoneHook).
 MessageFadeIn:
-	lda #$16		; lda #$30 -> #$16
-	sta TitleRoutine	; Timer3 -> TitleRoutine
-	rts			; inc #$1F -> rts : nop
-	nop
+	jmp FadeInDoneHook	; Replaces: lda #$00 : sta $C4 : lda #$30 : sta Timer3 : inc TitleRoutine : bne $8262
+	nop #9			; (BNE target $825F still lands on the original JSR DoFadeOut)
+
+
+%org($823E,0)	; 0x0024E
+; End of ChangeIntroNameTable (this is where name table 1 becomes visible).
+; If Start was pressed, this is where the file select screen gets drawn over the Mission Briefing text.
+	jmp ChangeIntroNTHook	; Replaces: lda #$00 : sta $C9
+	nop			; ($8242 is the original RTS)
+
+
+%org($8058,0)	; 0x00068
+; Title routines $17 and $18 (password screen) are unreachable now, and their code gets reused.
+; Point them at a plain RTS ($82F3) so they can never run garbage.
+	dw $82F3,$82F3
 
 
 %org($9359,0)	; 0x01369
@@ -981,65 +1016,72 @@ PasswordChecksumAndScramble:
 ;-----------------------------------------
 
 %org($8668,0)	; 0x00678
-; Replaces "EMERGENCY ORDER" text with file menu
-FileScreenStrings:
-	db $24,$86,$0B	; PPU Address and length
-	db "SELECT FILE"
+; RESTORED ORIGINAL: Mission Briefing text (drawn into name table 1 at boot, shown after the crosshair animation).
+; The File Select strings that used to live here were moved to FileMenuStrings (see bottom of this file).
+MissionText:
+	;Writes row $2480 (5th row from top).
+	db $24,$88,$0F	; PPU address and length
+	db "EMERGENCY ORDER"
+
+	;Writes row $2500 (9th row from top).
+	db $25,$04,$19	; PPU address and length
+	db "DEFEAT THE METROIDS      "
+
+	;Writes row $2540 (11th row from top).
+	db $25,$44,$19	; PPU address and length
+	db "ON PLANET ZEBES AND      "
+
+	;Writes row $2580 (13th row from top).
+	db $25,$84,$19	; PPU address and length
+	db "DESTROY THE MECHANICAL   "
+
+	;Writes row $25C0 (15th row from top).
+	db $25,$C4,$19	; PPU address and length
+	db "LIFE-FORM MOTHER BRAIN.  "
+
+	;Writes row $2620 (18th row from top).
+	db $26,$28,$13	; PPU address and length
+	db "GALACTIC FEDERATION"
+
+	;Writes row $2660 (20th row from top).
+	db $26,$77,$04	; PPU address and length
+	db "M510"
+	;db $26,$65,$18	; PPU address and length
+	;db "GALACTIC FEDERATION M510"
+
+	db $00		; End PPU string write.
+
 	;Writes row $2480 (5th row from top).
 	;db $24,$88,$0F	; PPU address and length
 	;db "EMERGENCY ORDER"
 
-	db $24,$98,$05	; PPU Address and length
-	db "ERASE"
 	;Writes row $2500 (9th row from top).
 	;db $25,$04,$1C	; PPU address and length
-	;db "DEFEAT THE METROID OF   "
+	;db "DEFEAT THE METROID OF       "
 
-	db $2D,$03,$1A	; PPU Address and length
-	db "FILE 1"	; File #
-	db "  " : fillbyte $F1 : fill 8 : db " " ; Energy Tank spaces
-	db $F2,$F3,"111/111"	; Missile icon and missile counter
 	;Writes row $2540 (11th row from top).
 	;db $25,$44,$1A	; PPU address and length
-	;db "THE PLANET ZEBES AND      "
 	;db "THE PLANET ZEBETH AND     "
 
-	db $2D,$45,$07	; PPU Address and length
-	db "-EMPTY-"
 	;Writes row $2580 (13th row from top).
 	;db $25,$84,$1A	; PPU address and length
 	;db "DESTROY THE MOTHER BRAIN  "
 
-	db $2D,$A3,$1A	; PPU Address and length
-	db "FILE 2"	; File #
-	db "  " : fillbyte $F1 : fill 8 : db " " ; Energy Tank spaces
-	db $F2,$F3,"111/111"	; Missile icon and missile counter
 	;Writes row $25C0 (15th row from top).
 	;db $25,$C4,$1A	; PPU address and length
 	;db "THE MECHANICAL LIFE VEIN  "
 
-	db $25,$E5,$07	; PPU Address and length
-	db "-EMPTY-"
 	;Writes row $2620 (18th row from top).
 	;db $26,$27,$15	; PPU address and length
-	;db "GALACTIC FEDERATION  "
 	;db "GALAXY FEDERAL POLICE"
 
-	db $2E,$43,$1A	; PPU Address and length
-	db "FILE 3"	; File #
-	db "  " : fillbyte $F1 : fill 8 : db " " ; Energy Tank spaces
-	db $F2,$F3,"111/111"	; Missile icon and missile counter
 	;Writes row $2660 (20th row from top).
 	;db $26,$69,$12	; PPU address and length
 	;db "              M510"
 
+	;db $00		; End PPU string write.
 
-	db $2E,$85,$07	; PPU Address and length
-	db "-EMPTY-"
-
-	db $00		; End PPU string write.
-
-EndFileScreenStrings:
+EndMissionText:
 
 	%fillto($871E,0,$FF)
 
@@ -1056,11 +1098,13 @@ warnpc $871E	; 0x0072E
 %org($852D,0)	; 0x0053D
 ; Ground tiles for the Save File menu
 ; Attributes for file menu
+; (Back to the ORIGINAL attributes here: the Mission Briefing uses them. The File Select attributes are applied
+;  by DrawFileMenu when Start is pressed, see FileMenuAttributes.)
 	db $27,$C0,$20	; PPU address and length
 	db $00,$00,$00,$00,$00,$00,$00,$00
 	db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
-	db $FF,$5F,$5F,$5F,$5F,$5D,$5F,$5F
-	db $FF,$5F,$5F,$5F,$5F,$5D,$5F,$FF
+	db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+	db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
 	;db $00,$00,$00,$00,$00,$00,$00,$00
 	;db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF	"        "
 	;db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF	"        "
@@ -1068,8 +1112,8 @@ warnpc $871E	; 0x0072E
 
 ;Writes row $27E0 (24th row from top).
 	db $27,$E0,$20	; PPU address and length
-	db $FF,$F5,$F5,$F5,$F5,$D5,$F5,$FF
-	db $00,$05,$05,$05,$05,$05,$05,$00
+	db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+	db $00,$00,$00,$00,$00,$00,$00,$00
 	db $00,$00,$00,$00,$00,$00,$00,$00
 	db $00,$00,$00,$00,$00,$00,$00,$00
 	;db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
@@ -1184,4 +1228,225 @@ warnpc $871E	; 0x0072E
 	db $0F,$28,$18,$08,$0F,$0F,$0F,$07
 	db $0F,$01,$01,$0F,$0F,$01,$0F,$0F
 
+;-----------------------------------------
+;	Mission Briefing <-> File Select
+;-----------------------------------------
+; Reused space: the old password-entry screen (title routines $17/$18, $911A-$92D3). Nothing can reach it
+; anymore (the password UI was removed by the Saving hack), so it is free real estate.
+;
+; How the title screen works now:
+;  * Idle: vanilla behaviour. Title -> METROID sparkle -> fade out -> crosshair -> name table 1 with the
+;    Mission Briefing text fades in -> fades out -> back to the title.
+;  * Start: TitleMode = 1. The crosshair animation plays like before, and when name table 1 is switched in,
+;    DrawFileMenu replaces the Mission Briefing with the File Select screen. When the fade-in finishes we
+;    jump to file selection (TitleRoutine $16) instead of holding the text and fading it out.
+%org($911A,0)	; 0x0112A
+ReusedPasswordSpace:
 
+TitleInitHook:
+; Replaces the JMP ScreenOn at the end of the intro background routine (runs on every title (re)start)
+	lda #$00
+	sta SaveFiles.TitleMode		; Not in "Start pressed" mode
+	sta SaveFiles.MusicTimer	; The title music has just been started
+	sta SaveFiles.MusicTimer+1
+	jmp ScreenOn
+
+TitleMusicLoopHook:
+; The title song lasts about 5330 frames, then the music engine goes quiet. Restart it right when it ends,
+; so it loops forever (until a game starts), on the title, the Mission Briefing and the file select.
+TitleMusicLength = 5330
+	jsr $C1BC			; Displaced code (RemoveIntroSprites)
+	inc SaveFiles.MusicTimer
+	bne +
+		inc SaveFiles.MusicTimer+1
++	lda SaveFiles.MusicTimer+1
+	cmp.b #(TitleMusicLength>>8)
+	bcc .done
+	bne .restart
+	lda SaveFiles.MusicTimer
+	cmp.b #(TitleMusicLength&$FF)
+	bcc .done
+.restart:
+	lda #$10			; Same value the game uses to start the title music
+	sta $0684
+	lda #$00
+	sta SaveFiles.MusicTimer
+	sta SaveFiles.MusicTimer+1
+.done:	rts
+
+StartPressedHook:
+; Replaces: lda #$07 : sta TitleRoutine (in the title main routine, when Start is pressed)
+	lda #$01
+	sta SaveFiles.TitleMode		; Start was pressed: this is going to be the file select
+	lda #$07
+	sta TitleRoutine		; Begin the crosshair animation
+	rts
+
+ChangeIntroNTHook:
+	lda #$00
+	sta $C9				; Displaced code (SpareMemC9)
+	lda SaveFiles.TitleMode
+	beq +				; Idle: leave the Mission Briefing alone
+		jsr DrawFileMenu
++	rts
+
+FadeInDoneHook:
+	lda SaveFiles.TitleMode
+	bne +
+	; Idle: original code. Leave the text on screen for a while, then MessageFadeOut takes over.
+		lda #$00
+		sta $C4			; FadeDataIndex
+		lda #$30
+		sta Timer3		; 480 frames (8 seconds)
+		inc TitleRoutine
+		rts
++	; Start pressed: go to file selection
+	lda #$16
+	sta TitleRoutine
+	rts
+
+DrawFileMenu:
+; Replaces the Mission Briefing in name table 1 with the File Select screen.
+; Same sequence the game uses for its own screens: screen off, write PPU strings, NMI on, screen on.
+	jsr ScreenOff
+	jsr NmiOff
+
+	ldx.b #(MissionBlankStrings&$FF)	; Wipe the Mission Briefing text
+	ldy.b #(MissionBlankStrings>>8)
+	jsr PreparePPUProcess_
+
+	ldx.b #(FileMenuStrings&$FF)		; "SELECT FILE", "ERASE", file headers, "-EMPTY-", palette attributes
+	ldy.b #(FileMenuStrings>>8)
+	jsr PreparePPUProcess_
+
+	jsr InitFileDisplay		; Verify the save files, draw their contents, reset the cursor
+
+	jsr NmiOn
+	jmp ScreenOn
+
+MissionBlankStrings:
+; One RLE string of $FF (blank) tiles per line of the Mission Briefing
+	db $24,$88,$40|$0F,$FF		; EMERGENCY ORDER
+	db $25,$04,$40|$1C,$FF
+	db $25,$44,$40|$1A,$FF
+	db $25,$84,$40|$1A,$FF
+	db $25,$C4,$40|$1A,$FF
+	db $26,$27,$40|$15,$FF
+	db $26,$69,$40|$12,$FF
+	db $00
+
+FileMenuStrings:
+	db $24,$86,$0B	; PPU Address and length
+	db "SELECT FILE"
+	;Writes row $2480 (5th row from top).
+	;db $24,$88,$0F	; PPU address and length
+	;db "EMERGENCY ORDER"
+
+	db $24,$98,$05	; PPU Address and length
+	db "ERASE"
+	;Writes row $2500 (9th row from top).
+	;db $25,$04,$1C	; PPU address and length
+	;db "DEFEAT THE METROID OF   "
+
+	db $2D,$03,$1A	; PPU Address and length
+	db "FILE 1"	; File #
+	db "  " : fillbyte $F1 : fill 8 : db " " ; Energy Tank spaces
+	db $F2,$F3,"111/111"	; Missile icon and missile counter
+	;Writes row $2540 (11th row from top).
+	;db $25,$44,$1A	; PPU address and length
+	;db "THE PLANET ZEBES AND      "
+	;db "THE PLANET ZEBETH AND     "
+
+	db $2D,$45,$07	; PPU Address and length
+	db "-EMPTY-"
+	;Writes row $2580 (13th row from top).
+	;db $25,$84,$1A	; PPU address and length
+	;db "DESTROY THE MOTHER BRAIN  "
+
+	db $2D,$A3,$1A	; PPU Address and length
+	db "FILE 2"	; File #
+	db "  " : fillbyte $F1 : fill 8 : db " " ; Energy Tank spaces
+	db $F2,$F3,"111/111"	; Missile icon and missile counter
+	;Writes row $25C0 (15th row from top).
+	;db $25,$C4,$1A	; PPU address and length
+	;db "THE MECHANICAL LIFE VEIN  "
+
+	db $25,$E5,$07	; PPU Address and length
+	db "-EMPTY-"
+	;Writes row $2620 (18th row from top).
+	;db $26,$27,$15	; PPU address and length
+	;db "GALACTIC FEDERATION  "
+	;db "GALAXY FEDERAL POLICE"
+
+	db $2E,$43,$1A	; PPU Address and length
+	db "FILE 3"	; File #
+	db "  " : fillbyte $F1 : fill 8 : db " " ; Energy Tank spaces
+	db $F2,$F3,"111/111"	; Missile icon and missile counter
+	;Writes row $2660 (20th row from top).
+	;db $26,$69,$12	; PPU address and length
+	;db "              M510"
+
+
+	db $2E,$85,$07	; PPU Address and length
+	db "-EMPTY-"
+
+
+FileMenuAttributes:
+; Attributes for the file menu (the Mission Briefing needs the original ones, see $852D)
+	db $27,$D0,$20	; PPU address and length
+	db $FF,$5F,$5F,$5F,$5F,$5D,$5F,$5F
+	db $FF,$5F,$5F,$5F,$5F,$5D,$5F,$FF
+	db $FF,$F5,$F5,$F5,$F5,$D5,$F5,$FF
+	db $00,$05,$05,$05,$05,$05,$05,$00
+
+	db $00		; End PPU string write.
+
+ContinueFromGameOver:
+; BUGFIX (from Saving-New): clear the tracked item history before continuing, otherwise the game reads
+; leftover entries when counting missile/energy tanks and over-reports them.
+; (UniqueItemHistory: count at $6886, entries from $6887)
+	ldx #$84
+	lda #$00
+-	dex
+	sta $6886,x
+	bne -
+	jmp InitializeGame
+
+EraseDone:
+; Erasing a file: play a sound and redraw the menu instead of soft resetting.
+	jsr GulpSound
+	; fall through
+
+RedrawFileMenu:
+; Same as DrawFileMenu, but wipes only the file area first, then re-renders everything.
+	jsr ScreenOff
+	jsr NmiOff
+
+	ldx.b #(FileAreaBlankStrings&$FF)
+	ldy.b #(FileAreaBlankStrings>>8)
+	jsr PreparePPUProcess_
+
+	ldx.b #(FileMenuStrings&$FF)
+	ldy.b #(FileMenuStrings>>8)
+	jsr PreparePPUProcess_
+
+	jsr InitFileDisplay		; Re-verify and re-render all files, reset cursor and erase mode
+
+	jsr NmiOn
+	jmp ScreenOn
+
+FileAreaBlankStrings:
+; RLE blanks over each file's header row and its two equipment rows
+	db $25,$03,$40|$1A,$FF
+	db $25,$45,$40|$18,$FF
+	db $25,$65,$40|$18,$FF
+	db $25,$A3,$40|$1A,$FF
+	db $25,$E5,$40|$18,$FF
+	db $26,$05,$40|$18,$FF
+	db $26,$43,$40|$1A,$FF
+	db $26,$85,$40|$18,$FF
+	db $26,$A5,$40|$18,$FF
+	db $00
+
+EndReusedPasswordSpace:
+	warnpc $92D4	; InitializeGame lives here, do not overwrite it

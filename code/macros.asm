@@ -1,7 +1,6 @@
 ;----------------------------------------
-;	NES Macro for Asar
+;	NES Macros for Asar
 ;----------------------------------------
-
 macro org(address,bank)
     ; Most NES mappers work by making $8000-$BFFF hardcoded to bank 0-6 and switchable, then bank 7 is hardcoded to $C000-$FFFF.
     ; If your mapper is different, edit this function accordingly
@@ -22,8 +21,7 @@ macro org(address,bank)
 			base <address>
 	endif
 endmacro
-
-
+;----------------------------------------
 macro fillto(address,bank,byte)
 	if <bank> == 0
 		padbyte <byte> : pad <address>-$8000+!headersize
@@ -33,4 +31,4 @@ macro fillto(address,bank,byte)
 		padbyte <byte> : pad <address>-$8000+$4000*<bank>+!headersize	
 	endif
 endmacro
-
+;----------------------------------------

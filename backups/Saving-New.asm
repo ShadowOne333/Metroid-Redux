@@ -420,13 +420,17 @@ UpdateSparkleSprites := $87CF
             adc localVar                ;     + tank count (leave this many tanks)
             sta SmallStringRam+1
             
+            ; Flipped with the paragraph after it to fix the save files showing 8 Energy tanks
+            lda #$FF                    ; FF = blank tiles
+            sta SmallStringRam+3
+
             lda #$48                    ; 8 tiles, RLE
             sec
             sbc localVar                ;   - tank count
             sta SmallStringRam+2
             
-            lda #$FF                    ; FF = blank tiles
-            sta SmallStringRam+3
+            ;lda #$FF                    ; FF = blank tiles
+            ;sta SmallStringRam+3
             
             cmp #$40                    ; If player has 8 tanks, there is nothing to blank out. Move on to next thing.
             beq @DontBlankTanks
