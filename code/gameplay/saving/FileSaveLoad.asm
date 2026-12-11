@@ -1252,10 +1252,11 @@ TitleInitHook:
 	jmp ScreenOn
 
 TitleMusicLoopHook:
-; The title song plays for ~5330 frames and then slowly fades out its last note (the engine counts it down
-; once every 112 frames), finishing at ~8913 frames. Restart it once the fade is over, so it loops forever
-; (until a game starts) on the title, the Mission Briefing and the file select, without cutting the ending.
-TitleMusicLength = 8913
+; The vanilla game restarts the title song every 5760 frames (every 3rd replay of the intro, which no longer
+; lines up since the intro delays are shorter). The song's last section starts around frame 5333 and the
+; vanilla restart cuts it ~4 bars later, going back to the opening part. A frame counter keeps that exact
+; period now, on the title, the Mission Briefing and the file select, until a game starts.
+TitleMusicLength = 5760
 	jsr $C1BC			; Displaced code (RemoveIntroSprites)
 	inc SaveFiles.MusicTimer
 	bne +
