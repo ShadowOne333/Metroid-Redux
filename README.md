@@ -37,6 +37,8 @@ Follow this repository for updates to the project and its source code.
 - Fix the Missile explosion graphics (FIXED IN BANK 1, $4AB1)
 - Modified Saving 0.5.2 so it properly shows all 8 Energy Tanks on the save file
 - Re-add the Mission Briefing when timing out on the title screen to work with Saving 0.5.2
+- Original unused left sprites for running and aiming have now been restore. Samus' arm cannon now is always on her right arm for all sprites. Unique sprites were done for all walking left as well as when standing up.
+- Implementation of a Crouching feature with unique crouching sprites made for this project, works similar to subsequent Metroid games where pressing Down once crouches Samus, and pressing Down twice enter Morph ball.
 
 ### [https://www.romhacking.net/hacks/4471/](Saving 0.5.2)
 
@@ -90,14 +92,10 @@ Optional patches will be listed here if and when they are available.
 
 ## TODO
 
-* Implement Samus' unused left sprites when walking and shooting
 * Modify Samus' Power Suit palette to closely match her proper Power Suit color scheme
 * Modify Samus' Varia Suit palette to closely match her proper Varia Suit color scheme
 * Probably change her visor color a bit when Missiles are active as well
-* Modify Samus' sprite to match her Power Suit design
-* Modify Samus' Morph Ball sprites to closely match the official design
 * Add Spring Ball when obtaining Hi Jump
-* Modify the gravity so Samus falls faster (optional)
 
 -------------------
 

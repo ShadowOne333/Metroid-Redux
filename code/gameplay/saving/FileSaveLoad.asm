@@ -1249,6 +1249,7 @@ TitleInitHook:
 	sta SaveFiles.TitleMode		; Not in "Start pressed" mode
 	sta SaveFiles.MusicTimer	; The title music has just been started
 	sta SaveFiles.MusicTimer+1
+	sta SaveFiles.Crouching		; Not crouching
 	jmp ScreenOn
 
 TitleMusicLoopHook:
@@ -1412,6 +1413,7 @@ ContinueFromGameOver:
 -	dex
 	sta $6886,x
 	bne -
+	sta SaveFiles.Crouching	; Not crouching (a is 0 here)
 	jmp InitializeGame
 
 EraseDone:

@@ -76,4 +76,13 @@ incsrc "code/text/Ending.asm"
 ;----------------------------------------
 incsrc "code/gfx/graphics.asm"
 
+;-------------------------------------
+;	Crouching and unique left/right arm cannon (these write tiles into the graphics, so they must come after the graphics above)
+;-------------------------------------
+incsrc "code/gameplay/crouch.asm"
+incsrc "code/gameplay/left_arm_cannon.asm"
 
+;----------------------------------------
+;		Optional
+;----------------------------------------
+;incsrc "code/optional.asm"

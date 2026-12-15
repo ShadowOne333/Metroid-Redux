@@ -131,6 +131,8 @@ struct SaveFiles $7500
 	.DeleteMode:	skip 1	; 0 = no, 1 = yes
 	.TitleMode:	skip 1	; 0 = idle title screen (Mission Briefing), 1 = Start was pressed (File Select)
 	.MusicTimer:	skip 2	; Frames since the title music was (re)started
+	.Crouching:	skip 1	; 0 = no, 1 = crouching, 2 = starting to crouch (see crouch.asm)
+	.CrouchHold:	skip 1	; Frames Left/Right has been held while crouching (see crouch.asm)
 
 endstruct
 

@@ -3,4 +3,4 @@
 ;----------------------------------------
 
 ; Original NES GFX
-incsrc "code/optional/original_gfx.asm"
+incsrc "optional/original_gfx.asm"
