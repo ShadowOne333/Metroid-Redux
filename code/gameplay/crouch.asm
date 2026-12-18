@@ -1,8 +1,7 @@
 ;-------------------------------------
 ;	Samus crouching
 ;-------------------------------------
-; Step 1: the crouching frame (sprite). A custom frame id ($70) gets its frame data from the RAM-executed
-; code region instead of the per-bank frame tables, because those tables have no room left.
+; Step 1: the crouching frame (sprite). A custom frame id ($70) gets its frame data from the RAM-executed code region instead of the per-bank frame tables, because those tables have no room left.
 
 !CrouchFrame = $70
 !CrouchTileA = $5B	; Leg tiles of the crouch pose (see code/gfx/crouch_gfx.asm)
@@ -11,8 +10,7 @@
 
 ; The object drawing routine ($DE4A) looks a frame up with:
 ;   lda $0303,x : asl : tax : lda $860B,x : sta $00 : lda $860C,x : sta $01   ($DE6F-$DE7D)
-; Replace that with a jump to FrameLookupHook, which does the same for normal frames, and points
-; $00/$01 at CrouchFrameData for the crouch frame. It then continues at $DE7E.
+; Replace that with a jump to FrameLookupHook, which does the same for normal frames, and points $00/$01 at CrouchFrameData for the crouch frame. It then continues at $DE7E.
 %org($DE6F,15)	; 0x3DE7F
 	jmp FrameLookupHook
 	nop #11		; (leftover original bytes, never executed)
@@ -39,8 +37,7 @@ FrameLookupHook:
 	jmp $DE7E
 
 CrouchFrameData:
-; Upper body: the standing frame's head ($0E,$0D), chest ($1E,$1D) and arm cannon ($17) tiles, one tile row
-; lower than when standing (so 3 tiles tall in total), plus the new leg row ($5B,$5D,$6D).
+; Upper body: the standing frame's head ($0E,$0D), chest ($1E,$1D) and arm cannon ($17) tiles, one tile row lower than when standing (so 3 tiles tall in total), plus the new leg row ($5B,$5D,$6D).
 ; (Tile order is mirrored on purpose: frames are stored facing left and flipped by the flag byte, like the others.)
 ; Placement index 0, slots are (y,x) = (-16,-8) (-16,0) (-8,-16) (-8,-8) (-8,0) (0,-8) (0,0) (0,8) (8,-8) (8,0) (8,8) (-8,-12)
 	db $40,$0B,$04			; flags, y radius (3 tiles tall), x radius
@@ -75,16 +72,13 @@ macro crouchbank(bank,ns)
 ;-------------------------------------
 ;	Samus crouching: code that lives in the level banks
 ;-------------------------------------
-; Included once per level bank (1-5) at the same address, each time inside its own namespace
-; (see crouch.asm). Samus's code is in the fixed bank, which has no room, and only one level bank is
-; ever mapped at a time, so every level bank carries an identical copy.
+; Included once per level bank (1-5) at the same address, each time inside its own namespace. Samus's code is in the fixed bank, which has no room, and only one level bank is ever mapped at a time, so every level bank carries an identical copy.
 ;
 ; State: SaveFiles.Crouching (!Crouching below)
 ;   0 = not crouching
 ;   2 = just started crouching, Samus's center has not been lowered yet
 ;   1 = crouching (center lowered by 4 px so her feet stay on the floor, 3 tiles tall)
-; Crouching only happens on the ground. In the air (falling, bouncing) she goes straight between standing and
-; the morph ball. Getting hit stands her up (see HitHook).
+; Crouching only happens on the ground. In the air (falling, bouncing) she goes straight between standing and the morph ball. Getting hit stands her up (see HitHook).
 ; !CrouchHold counts how many frames Left/Right has been held after she turned around while crouching.
 !CrouchHoldFrames = 10		; Holding a direction this long (after turning) makes her stand up and walk
 
@@ -178,8 +172,7 @@ StandHook:
 	jmp $CD6D
 
 EnterCrouch:
-; Samus was standing and the standing routine picked "morph ball" (Down held): crouch instead,
-; but only on the ground. In the air she goes straight to the morph ball like she always did.
+; Samus was standing and the standing routine picked "morph ball" (Down held): crouch instead, but only on the ground. In the air she goes straight to the morph ball like she always did.
 	lda $0314			; Airborne? ($0314 is only non-zero in the air: falling, knocked back...)
 	ora $0308
 	beq .OnGround
@@ -193,8 +186,7 @@ EnterCrouch:
 	rts
 
 UnmorphToCrouch:
-; Replaces the JSR $CF55 (back to standing) of the unmorph code: leave the ball into a crouch,
-; but only if the ball was on the ground. A falling or bouncing ball just becomes a standing Samus.
+; Replaces the JSR $CF55 (back to standing) of the unmorph code: leave the ball into a crouch, but only if the ball was on the ground. A falling or bouncing ball just becomes a standing Samus.
 	lda $0314			; Airborne? (the ball falls with $0314 non-zero, resting it is 0)
 	ora $0308
 	pha
@@ -223,8 +215,7 @@ RaiseCenter:
 	jsr ShiftY
 	lda #$0F			; y radius of the standing frames
 SetGrounded:
-; The hitbox size is normally updated when the frame is drawn, which is after the game's physics ran for this
-; frame. With the old size and the new position the game decided Samus was in the air (a falling state starts:
+; The hitbox size is normally updated when the frame is drawn, which is after the game's physics ran for this frame. With the old size and the new position the game decided Samus was in the air (a falling state starts:
 ; $0314/$0312), pulled her down a pixel and, if you crouched and stood quickly enough, sank her into the floor.
 ; So set the new size right away, and clear the falling state, since she is on the ground.
 	sta $0301
@@ -282,8 +273,7 @@ HitHook:
 
 BulletYOffset:
 ; Replaces: lda #$FA : sta $04 (vertical offset, relative to Samus's center, where a horizontal shot appears).
-; Crouching, the cannon is lower relative to the center, so the shot has to come out lower too (this is what lets
-; it hit enemies that are only 2 tiles tall). x and y must be left alone, the code that follows needs them.
+; Crouching, the cannon is lower relative to the center, so the shot has to come out lower too (this is what lets it hit enemies that are only 2 tiles tall). x and y must be left alone, the code that follows needs them.
 	lda !Crouching
 	beq .Standing
 	lda #$FE			; -2 (crouching): the standing cannon is 6 px above the standing center, and this
@@ -329,19 +319,16 @@ endmacro
 ;-------------------------------------
 ; Step 3: the leg tiles themselves
 ;-------------------------------------
-; Three 8x8 tiles that make up the leg row of the crouching pose, drawn in the style of the jumping legs
-; ($22 knee up, $07 knee down, $08 front foot). They go in tile slots $5B, $5D and $6D (see !CrouchTileA/B/C
-; above), which are blank in every Samus tile page. The suitless pages get the same tiles for now (they are
-; shown with the suitless palette).
-; This file is included AFTER the graphics files (see main.asm), otherwise they would overwrite these.
+; Three 8x8 tiles that make up the leg row of the crouching pose, drawn in the style of the jumping legs ($22 knee up, $07 knee down, $08 front foot). They go in tile slots $5B, $5D and $6D (see !CrouchTileA/B/C above), which are blank in every Samus tile page. The suitless pages get the same tiles for now (they are shown with the suitless palette).
+; The tile graphics are in code/gfx/crouch_leg_a.chr, _b.chr and _c.chr (one tile each, so they can be opened and edited with a tile editor). This file is included AFTER the graphics files (see main.asm), otherwise they would overwrite these.
 
 macro crouchtiles(bank,pageoffset)
 	%org($8000+<pageoffset>+!CrouchTileA*16,<bank>)
-	db $3B,$3D,$1E,$1F,$0F,$0E,$76,$80,$17,$1B,$0C,$0E,$06,$3C,$FC,$7C
+	incbin "code/gfx/crouch_leg_a.chr"
 	%org($8000+<pageoffset>+!CrouchTileB*16,<bank>)
-	db $F8,$F4,$EE,$1F,$1E,$0D,$07,$07,$F0,$E0,$08,$0C,$05,$02,$01,$06
+	incbin "code/gfx/crouch_leg_b.chr"
 	%org($8000+<pageoffset>+!CrouchTileC*16,<bank>)
-	db $00,$00,$00,$C0,$F0,$E8,$EC,$84,$00,$00,$00,$30,$78,$FC,$9E,$0E
+	incbin "code/gfx/crouch_leg_c.chr"
 endmacro
 
 ; gfx01 (bank 16): suit = page 2, suitless = page 3

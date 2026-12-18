@@ -102,21 +102,26 @@ assert l1_EndLeftBankCode <= $AC23
 ;                 for facing left, so the tile is stored already mirrored: LeftArmCannonHook then draws it unflipped)
 ; Both the standing frames ($08, $1F-$22) and the crouching frame use $1E, so both get it.
 ; The power suit pages get the new $1E and the $BE copy; the suitless pages keep their own $1E and just get $BE.
-; This file is included AFTER the graphics files (see main.asm), otherwise they would overwrite these.
+; The tile graphics are one-tile .chr files so they can be opened and edited with a tile editor:
+;   code/gfx/stand_forearm_right.chr         power suit, facing right (stored in $1E)
+;   code/gfx/stand_forearm_left.chr          power suit, facing left  (stored in $BE)
+;   code/gfx/stand_forearm_left_suitless.chr suitless,   facing left  (stored in $BE)
+; This file is included AFTER the graphics files (see main.asm),
+; otherwise they would overwrite these.
 
 !StandForearm = $1E
 !StandForearmLeft = $BE
 
 macro standforearm_suit(bank,pageoffset)
 	%org($8000+<pageoffset>+!StandForearm*16,<bank>)
-	db $BC,$7C,$7C,$B8,$80,$80,$C0,$E0,$EF,$F3,$2F,$07,$80,$00,$00,$00
+	incbin "code/gfx/stand_forearm_right.chr"		; the new forearm for facing right
 	%org($8000+<pageoffset>+!StandForearmLeft*16,<bank>)
-	db $BD,$FE,$7E,$1F,$01,$01,$03,$07,$E7,$6F,$9C,$E2,$01,$00,$00,$00
+	incbin "code/gfx/stand_forearm_left.chr"		; the forearm for facing left
 endmacro
 
 macro standforearm_suitless(bank,pageoffset)
 	%org($8000+<pageoffset>+!StandForearmLeft*16,<bank>)
-	db $C0,$FC,$01,$8F,$50,$20,$00,$01,$C0,$E3,$FF,$7E,$A0,$C0,$00,$00
+	incbin "code/gfx/stand_forearm_left_suitless.chr"	; the forearm for facing left (suitless)
 endmacro
 
 ; gfx01 (bank 16): suit = page 2, suitless = page 3

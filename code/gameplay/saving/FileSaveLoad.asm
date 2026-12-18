@@ -393,7 +393,16 @@ LoadGame:
 	ldx SaveFileIndex	; If file is empty, start a new game
 	lda SaveFiles.File_InUse,x
 	bne +
-		jmp InitializeStats
+		; New game. InitializeStats clears the suitless flag, so look at the Select button afterwards:
+		; holding Select while starting a new game starts it as suitless Samus ("Justin Bailey").
+		; (The flag is part of the password data, so once it is set it is saved and loaded with the file.)
+		jsr InitializeStats
+		lda Joy1Status
+		and #$20		; Select held?
+		beq ++
+			lda #$01
+			sta SamusSuitless
+++		rts
 
 +	lda SaveFiles.File_Health,x	; Load player health
 	sta HealthLow

@@ -87,6 +87,7 @@ TriangleSFXFlag	= $0683	; Flags which, when set, cause sound effects to play. Us
 SaveFileIndex	= $6875	; $00, $20, or $40, "pointer" to selected save file
 SaveFileNum	= $6876	; $00, $01, or $02, index of selected save file
 SamusStat00	= $6876	; Unused memory address for storing Samus info.
+SamusSuitless	= $69B3	; 0 = Samus has her suit, 1 = suitless Samus ("Justin Bailey"). Saved in the password data ($6990 bit 7)
 TankCount	= $6877	; Number of energy tanks player has.
 SamusGear	= $6878	; Bit field specifying which of 8 items samus has
 MissileCount	= $6879	; Number of missiles player has.
